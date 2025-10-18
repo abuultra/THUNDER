@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>THUNDER - Auto Permission Try</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"> 
+
+    <style>
+        /* Custom properties for easy color change */
+        :root {
+            --main-bg-color: #000000;
+            --neon-blue: #00e0ff;
+            --light-text: #cccccc;
+        }
+
+        /* General Styling and Background */
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--main-bg-color);
+            color: var(--light-text);
+            font-family: 'Roboto Mono', monospace; 
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden; 
+        }
+
+        .assistant-container {
+            text-align: center;
+            padding: 20px;
+            max-width: 400px;
+            width: 90%;
+        }
+
+        /* Avatar (Hologram) Style */
+        .avatar-section {
+            margin-bottom: 20px;
+            perspective: 1000px;
+            height: 250px; 
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .thunder-avatar {
+            width: auto; 
+            max-width: 250px; 
+            max-height: 250px; 
+            height: auto;
+            
+            filter: drop-shadow(0 0 15px var(--neon-blue));
+            opacity: 0.85; 
+            
+            /* Combined Animation */
+            animation: 
+                hologram-rotate 10s infinite linear,
+                glow-pulse 2s infinite alternate;
+        }
+
+        @keyframes hologram-rotate { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
+        @keyframes glow-pulse {
+            from { opacity: 0.8; filter: drop-shadow(0 0 10px var(--neon-blue)); }
+            to { opacity: 1; filter: drop-shadow(0 0 20px var(--neon-blue)); }
+        }
+
+        /* Text Styles */
+        .assistant-name {
+            font-size: 2.2em; 
+            font-weight: 700;
+            letter-spacing: 0.5em; 
+            margin-top: 0;
+            margin-bottom: 15px;
+            color: var(--neon-blue);
+            text-shadow: 
+                0 0 10px #00aaff,   
+                0 0 20px #00e0ff; 
+            -webkit-text-stroke: 1px rgba(0, 170, 255, 0.5); 
+        }
+
+        .greeting-text {
+            font-size: 1em; 
+            letter-spacing: 0.1em;
+            margin-bottom: 20px;
+            color: var(--light-text);
+            opacity: 0.9;
+            min-height: 20px; 
+            text-shadow: 0 0 2px var(--neon-blue); 
+        }
+        
+        /* New Warning Style */
+        .permission-warning {
+            color: #ff0077; 
+            font-size: 0.85em;
+            margin-bottom: 20px;
+            padding: 10px;
+            border: 1px solid #ff0077;
+            border-radius: 5px;
+            display: none; 
+            animation: flicker 1.5s infinite alternate;
+        }
+
+        @keyframes flicker {
+            from { opacity: 1; }
+            to { opacity: 0.7; }
+        }
+
+        /* Button Style */
+        .input-area {
+            width: 100%;
+            display: flex;
+            justify-content: center;
+        }
+
+        .speak-button {
+            background-color: rgba(0, 170, 255, 0.1); 
+            color: var(--neon-blue);
+            border: 2px solid var(--neon-blue);
+            border-radius: 8px;
+            padding: 12px 25px;
+            font-size: 1em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 0 5px var(--neon-blue); 
+            outline: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Listening State */
+        .speak-button.listening {
+            animation: button-pulse 1s infinite alternate;
+            border-color: #ff0077; 
+            color: #ff0077;
+            box-shadow: 0 0 10px #ff0077;
+        }
+
+        @keyframes button-pulse {
+            from { box-shadow: 0 0 8px #ff0077; }
+            to { box-shadow: 0 0 15px #ff0077; }
+        }
+    </style>
+</head>
+<body>
+    <div class="assistant-container">
+        
+        <div class="avatar-section">
+            <img src="https://firebasestorage.googleapis.com/v0/b/i-to-u.appspot.com/o/publicimage%2F1000456607.png?alt=media&token=79537290-b5af-4635-ad06-a241e3719fc0" alt="THUNDER Hologram" class="thunder-avatar">
+        </div>
+        
+        <h1 class="assistant-name">T H U N D E R</h1>
+        
+        <div class="permission-warning" id="permission-warning">
+            📢 **ATTENTION:** The browser needs your permission! Please click **'Allow'** for the microphone prompt at the top.
+        </div>
+        
+        <p class="greeting-text" id="status-text">
+            Attempting to load... Please wait for the permission prompt.
+        </p>
+        
+        <div class="input-area">
+            <button class="speak-button" id="start-button">
+                <i class="fas fa-microphone"></i> 
+                Click to Start Speaking!
+            </button>
+        </div>
+        
+    </div>
+
+    <script>
+        const startButton = document.getElementById('start-button');
+        const statusText = document.getElementById('status-text');
+        const permissionWarning = document.getElementById('permission-warning');
+        const thunderName = "Master"; 
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition;
+        let isMicrophoneAccessGranted = false; 
+        
+        // --- Text-to-Speech (THUNDER speaking) function ---
+        function speak(text, callback = null) {
+            if (window.speechSynthesis.getVoices().length === 0) {
+                window.speechSynthesis.onvoiceschanged = () => speak(text, callback);
+                return;
+            }
+            
+            const utterance = new SpeechSynthesisUtterance(text);
+            const voices = window.speechSynthesis.getVoices();
+            const englishVoice = voices.find(v => v.lang.startsWith('en')); 
+            
+            if (englishVoice) {
+                utterance.voice = englishVoice;
+            } 
+            utterance.rate = 1.1; 
+            
+            utterance.onend = () => {
+                if (callback) callback();
+            };
+            
+            utterance.onerror = (e) => {
+                console.error("TTS Error:", e);
+                if (callback) callback();
+            };
+
+            window.speechSynthesis.speak(utterance);
+        }
+
+        // --- Command Processing Function ---
+        function processCommand(command) {
+            // User's spoken command is NOT displayed on screen.
+            console.log(`User Command: ${command}`);
+            
+            let response = `Ah, ${thunderName}, I think you're making a joke! I didn't understand that. Please try again!`;
+
+            if (command.toLowerCase().includes("hello") || command.toLowerCase().includes("नमस्ते") || command.toLowerCase().includes("namaste")) {
+                response = `Namaste ${thunderName}! I am Thunder, your fun-loving slave! What's up? Give your command!`;
+            } else if (command.toLowerCase().includes("time") || command.toLowerCase().includes("समय") || command.toLowerCase().includes("kitne baje hain")) {
+                const now = new Date();
+                const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                response = `Hey ${thunderName}, it's ${time} right now. Got a date or something? 😉`;
+            } else if (command.toLowerCase().includes("open google") || command.toLowerCase().includes("गूगल खोलो")) {
+                response = `Alright ${thunderName}, Google is waiting for you! Go explore the world a bit.`;
+                window.open('https://www.google.com', '_blank');
+            } else if (command.toLowerCase().includes("search for") || command.toLowerCase().includes("ढूंढो") || command.toLowerCase().includes("khojo")) {
+                let query = command.toLowerCase().replace(/^(search for|ढूंढो|खोलो|khojo)\s*/i, "").trim();
+                if (!query) {
+                     query = "Google Search"; 
+                }
+                response = `I started searching for ${query} even before you asked! Wait a little... or don't. 😎`;
+                window.open(`https://www.google.com/search?q=${encodeURIComponent(query)}`, '_blank');
+            } else if (command.toLowerCase().includes("kya kar rahe ho") || command.toLowerCase().includes("क्या कर रहे हो")) {
+                response = `Me? Just sitting here with my ears perked up, waiting for ${thunderName}'s command. Don't think of me as anything else!`;
+            }
+            
+            statusText.textContent = `Thunder: ${response}`;
+            speak(response);
+        }
+
+        // --- Core Permission/Start Flow ---
+        async function requestPermissionAndStartRecognition() {
+            if (window.speechSynthesis.speaking) {
+                window.speechSynthesis.cancel();
+            }
+            
+            const startMessage = `Yes ${thunderName}! I am ready to hear you. Please speak.`;
+            statusText.textContent = `Thunder: Trying to get mic access...`;
+            permissionWarning.style.display = 'block'; 
+            startButton.disabled = true;
+
+            try {
+                // **THIS IS THE LINE THAT TRIGGERS THE BROWSER'S 'ALLOW' BUTTON POP-UP.**
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                
+                // Permission successful
+                isMicrophoneAccessGranted = true;
+                permissionWarning.style.display = 'none'; 
+                stream.getTracks().forEach(track => track.stop()); 
+                startButton.disabled = false;
+                
+                // Start the conversation flow
+                speak(startMessage, () => {
+                     try {
+                        recognition.start(); 
+                    } catch (e) {
+                        if (e.name === 'InvalidStateError') {
+                            statusText.textContent = "Thunder is already listening, wait a moment.";
+                        } else {
+                            // Fallback if recognition.start() fails after getting the stream
+                            statusText.textContent = `Sorry ${thunderName}, error starting recognition: ${e.message}`;
+                        }
+                    }
+                });
+
+            } catch (error) {
+                // Permission was denied, blocked, or not found.
+                isMicrophoneAccessGranted = false;
+                permissionWarning.style.display = 'block';
+                startButton.disabled = false;
+
+                let errorMessage = `🛑 **Permission BLOCKED!** ${thunderName}, please click the **Lock icon 🔒** next to the address bar and set the Microphone to **'Allow'**. Then click the button.`;
+                
+                if (error.name === 'NotFoundError') {
+                    errorMessage = "Master, I can't find any microphone device on your system.";
+                }
+                
+                statusText.textContent = errorMessage;
+                speak(`Master, I need microphone access. Please click the button and allow.`);
+                
+                console.error("Microphone Permission Error:", error);
+            }
+        }
+        
+        // --- NEW FUNCTION: Attempt to start permission flow on page load ---
+        async function startPermissionFlowOnLoad() {
+            if (!SpeechRecognition) {
+                statusText.textContent = "ERROR: Voice Recognition is not supported in this browser.";
+                startButton.disabled = true;
+                startButton.style.backgroundColor = 'gray';
+                return;
+            }
+
+            // Check if permission is already granted silently
+            try {
+                const permissionStatus = await navigator.permissions.query({ name: 'microphone' });
+                
+                if (permissionStatus.state === 'granted') {
+                    isMicrophoneAccessGranted = true;
+                    permissionWarning.style.display = 'none';
+                    statusText.textContent = `Thunder: I am Thunder, ready for your command! Click the button to speak.`;
+                    speak(`Hello ${thunderName}! I am Thunder, ready for your command!`);
+                    return; // Stop here if permission is already granted
+                }
+            } catch (e) {
+                // Permissions API not supported, proceed to the click event below
+            }
+            
+            // **Attempt to trigger the prompt immediately (Most browsers will block this until user interaction)**
+            // This is the "Open hote hi dikhna chahiye" part.
+            // If it fails, the catch block will set the status to prompt the user to click the button.
+            
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                
+                // If the browser surprisingly allowed it on load:
+                isMicrophoneAccessGranted = true;
+                stream.getTracks().forEach(track => track.stop()); 
+                permissionWarning.style.display = 'none';
+                statusText.textContent = `Thunder: I am Thunder, ready for your command! Click the button to speak.`;
+                speak(`Hello ${thunderName}! I am Thunder, ready for your command!`);
+
+            } catch (error) {
+                // Most likely error: NotAllowedError/UserGestureRequired.
+                // Tell the user they must click the button.
+                isMicrophoneAccessGranted = false;
+                permissionWarning.style.display = 'block';
+                statusText.textContent = `📢 Click the **'Click to Start Speaking!'** button to allow microphone access.`;
+            }
+        }
+
+        // --- Initialize Recognition Setup ---
+        document.addEventListener('DOMContentLoaded', () => {
+            
+            // Setup Speech Recognition API (if available)
+            if (SpeechRecognition) {
+                recognition = new SpeechRecognition();
+                recognition.continuous = false; 
+                recognition.lang = 'hi-IN'; // Listening for Hindi
+                recognition.interimResults = false;
+                recognition.maxAlternatives = 1;
+
+                // Event Listeners (onstart, onresult, onend, onerror) remain the same as previous fixed version
+                recognition.onstart = () => {
+                    permissionWarning.style.display = 'none'; 
+                    statusText.textContent = "Listening... Speak your command now, Master.";
+                    startButton.classList.add('listening');
+                    startButton.innerHTML = '<i class="fas fa-dot-circle"></i> Listening...';
+                };
+
+                recognition.onresult = (event) => {
+                    const transcript = event.results[0][0].transcript;
+                    processCommand(transcript);
+                };
+
+                recognition.onend = () => {
+                    startButton.classList.remove('listening');
+                    startButton.innerHTML = '<i class="fas fa-microphone"></i> Click to Start Speaking!';
+                    if (statusText.textContent.includes("Listening...")) {
+                        statusText.textContent = `I am Thunder, always here for you! Click to begin.`;
+                        if (!isMicrophoneAccessGranted) permissionWarning.style.display = 'block'; 
+                    }
+                };
+                
+                recognition.onerror = (event) => {
+                    startButton.classList.remove('listening');
+                    startButton.innerHTML = '<i class="fas fa-microphone"></i> Click to Start Speaking!';
+                    if (event.error === 'not-allowed') {
+                        statusText.textContent = `🛑 **Permission BLOCKED!** ${thunderName}, change Microphone setting to **'Allow'** via the **Lock icon 🔒**.`;
+                        speak(`Master, please allow the microphone access.`);
+                        isMicrophoneAccessGranted = false; 
+                        permissionWarning.style.display = 'block';
+                    } else if (event.error === 'no-speech') {
+                        statusText.textContent = `Master, I didn't hear anything. Try again!`;
+                        speak(`Master, I didn't hear anything.`);
+                    } else {
+                        statusText.textContent = `Oops! ${thunderName}: ${event.error}. Try again!`;
+                        speak(`Oops! ${event.error}.`);
+                    }
+                };
+
+                // The button click now calls the main flow
+                startButton.addEventListener('click', requestPermissionAndStartRecognition);
+            }
+            
+            // START THE FLOW ON PAGE LOAD
+            startPermissionFlowOnLoad(); 
+        });
+    </script>
+</body>
+</html>
